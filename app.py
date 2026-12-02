@@ -54,7 +54,7 @@ def find_col(columns, phrase):
 if uploaded is None:
     st.info("Upload your anonymized survey CSV using the sidebar to display the dashboard.")
     st.markdown("""
-    **Dashboard modules**
+    **Dashboard modules (single-page layout)**
     - Dataset overview and data-quality checks
     - Rice-yield distribution and exploratory charts
     - Regression model comparison
@@ -122,33 +122,31 @@ with st.expander("Preview dataset and data quality"):
     st.subheader("Data quality summary")
     st.dataframe(quality, use_container_width=True)
 
-overview, models_tab, importance_tab, notes_tab = st.tabs([
-    "📊 Overview & EDA", "🤖 Model comparison", "🌱 Feature importance", "📝 Research notes"
-])
 
-with overview:
-    st.subheader("Rice yield distribution")
-    fig, ax = plt.subplots(figsize=(9, 4.5))
-    sns.histplot(analysis[target], bins=min(10, max(4, int(np.sqrt(len(analysis))))), kde=True, ax=ax)
-    ax.set_xlabel("Rice yield (sacks per hectare)")
-    ax.set_ylabel("Number of respondents")
-    ax.set_title("Distribution of calculated rice yield")
+st.divider()
+st.header("1. Overview & EDA")
+st.subheader("Rice yield distribution")
+fig, ax = plt.subplots(figsize=(9, 4.5))
+sns.histplot(analysis[target], bins=min(10, max(4, int(np.sqrt(len(analysis))))), kde=True, ax=ax)
+ax.set_xlabel("Rice yield (sacks per hectare)")
+ax.set_ylabel("Number of respondents")
+ax.set_title("Distribution of calculated rice yield")
+st.pyplot(fig, use_container_width=True)
+st.caption("Interpretation: the histogram shows how calculated yield values are distributed among valid survey records.")
+
+numeric = analysis.select_dtypes(include=np.number)
+if numeric.shape[1] >= 2:
+    st.subheader("Correlation among numeric variables")
+    fig, ax = plt.subplots(figsize=(10, 6))
+    sns.heatmap(numeric.corr(), annot=True, cmap="coolwarm", fmt=".2f", ax=ax, center=0)
     st.pyplot(fig, use_container_width=True)
-    st.caption("Interpretation: the histogram shows how calculated yield values are distributed among valid survey records.")
+    st.caption("Correlation describes association between numeric variables; it does not establish cause and effect.")
 
-    numeric = analysis.select_dtypes(include=np.number)
-    if numeric.shape[1] >= 2:
-        st.subheader("Correlation among numeric variables")
-        fig, ax = plt.subplots(figsize=(10, 6))
-        sns.heatmap(numeric.corr(), annot=True, cmap="coolwarm", fmt=".2f", ax=ax, center=0)
-        st.pyplot(fig, use_container_width=True)
-        st.caption("Correlation describes association between numeric variables; it does not establish cause and effect.")
-
-    if trend_col and trend_col in analysis.columns:
-        st.subheader("Respondents' reported production trend")
-        counts = analysis[trend_col].fillna("Not stated").value_counts()
-        st.bar_chart(counts)
-    st.download_button("⬇️ Download cleaned analysis data", analysis.to_csv(index=False), "rice_yield_cleaned_data.csv", "text/csv")
+if trend_col and trend_col in analysis.columns:
+    st.subheader("Respondents' reported production trend")
+    counts = analysis[trend_col].fillna("Not stated").value_counts()
+    st.bar_chart(counts)
+st.download_button("⬇️ Download cleaned analysis data", analysis.to_csv(index=False), "rice_yield_cleaned_data.csv", "text/csv")
 
 # Prepare predictors consistently
 excluded = [target, harvest_col, area_col]
@@ -184,84 +182,87 @@ models = {
 fitted_models = {}
 evaluation = pd.DataFrame()
 
-with models_tab:
-    st.subheader("Regression model evaluation")
-    st.write("Models are evaluated on a held-out test subset. Because the dataset contains a small number of respondents, results should be treated as exploratory.")
-    if len(X) < 8 or X.shape[1] == 0:
-        st.warning("Not enough valid records or predictor columns for model evaluation.")
-    else:
-        test_size = 0.25 if len(X) >= 12 else 0.30
-        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=42)
-        rows = []
-        for model_name, estimator in models.items():
-            pipe = Pipeline([("preprocessor", build_preprocessor()), ("model", estimator)])
-            pipe.fit(X_train, y_train)
-            predictions = pipe.predict(X_test)
-            fitted_models[model_name] = pipe
-            rows.append({
-                "Model": model_name,
-                "MAE": mean_absolute_error(y_test, predictions),
-                "RMSE": np.sqrt(mean_squared_error(y_test, predictions)),
-                "R²": r2_score(y_test, predictions)
-            })
-        evaluation = pd.DataFrame(rows).sort_values("RMSE").reset_index(drop=True)
-        st.dataframe(evaluation.style.format({"MAE":"{:.3f}", "RMSE":"{:.3f}", "R²":"{:.3f}"}), use_container_width=True)
-        best_rmse = evaluation.iloc[0]["Model"]
-        best_mae = evaluation.loc[evaluation["MAE"].idxmin(), "Model"]
-        m1, m2 = st.columns(2)
-        m1.metric("Lowest RMSE", best_rmse)
-        m2.metric("Lowest MAE", best_mae)
-        st.caption("Lower MAE and RMSE indicate smaller prediction errors. An R² below zero means the model performed worse than predicting the test-set mean.")
-        best_pipe = fitted_models[best_rmse]
-        pred = best_pipe.predict(X_test)
-        fig, ax = plt.subplots(figsize=(7, 5))
-        ax.scatter(y_test, pred, alpha=.8)
-        low = min(float(y_test.min()), float(np.min(pred)))
-        high = max(float(y_test.max()), float(np.max(pred)))
-        ax.plot([low, high], [low, high], linestyle="--")
-        ax.set_xlabel("Actual yield (sacks/hectare)")
-        ax.set_ylabel("Predicted yield (sacks/hectare)")
-        ax.set_title(f"Actual vs. predicted yield — {best_rmse}")
-        st.pyplot(fig, use_container_width=True)
-        st.download_button("⬇️ Download model evaluation CSV", evaluation.to_csv(index=False), "model_comparison.csv", "text/csv")
+st.divider()
+st.header("2. Model comparison")
+st.subheader("Regression model evaluation")
+st.write("Models are evaluated on a held-out test subset. Because the dataset contains a small number of respondents, results should be treated as exploratory.")
+if len(X) < 8 or X.shape[1] == 0:
+    st.warning("Not enough valid records or predictor columns for model evaluation.")
+else:
+    test_size = 0.25 if len(X) >= 12 else 0.30
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=42)
+    rows = []
+    for model_name, estimator in models.items():
+        pipe = Pipeline([("preprocessor", build_preprocessor()), ("model", estimator)])
+        pipe.fit(X_train, y_train)
+        predictions = pipe.predict(X_test)
+        fitted_models[model_name] = pipe
+        rows.append({
+            "Model": model_name,
+            "MAE": mean_absolute_error(y_test, predictions),
+            "RMSE": np.sqrt(mean_squared_error(y_test, predictions)),
+            "R²": r2_score(y_test, predictions)
+        })
+    evaluation = pd.DataFrame(rows).sort_values("RMSE").reset_index(drop=True)
+    st.dataframe(evaluation.style.format({"MAE":"{:.3f}", "RMSE":"{:.3f}", "R²":"{:.3f}"}), use_container_width=True)
+    best_rmse = evaluation.iloc[0]["Model"]
+    best_mae = evaluation.loc[evaluation["MAE"].idxmin(), "Model"]
+    m1, m2 = st.columns(2)
+    m1.metric("Lowest RMSE", best_rmse)
+    m2.metric("Lowest MAE", best_mae)
+    st.caption("Lower MAE and RMSE indicate smaller prediction errors. An R² below zero means the model performed worse than predicting the test-set mean.")
+    best_pipe = fitted_models[best_rmse]
+    pred = best_pipe.predict(X_test)
+    fig, ax = plt.subplots(figsize=(7, 5))
+    ax.scatter(y_test, pred, alpha=.8)
+    low = min(float(y_test.min()), float(np.min(pred)))
+    high = max(float(y_test.max()), float(np.max(pred)))
+    ax.plot([low, high], [low, high], linestyle="--")
+    ax.set_xlabel("Actual yield (sacks/hectare)")
+    ax.set_ylabel("Predicted yield (sacks/hectare)")
+    ax.set_title(f"Actual vs. predicted yield — {best_rmse}")
+    st.pyplot(fig, use_container_width=True)
+    st.download_button("⬇️ Download model evaluation CSV", evaluation.to_csv(index=False), "model_comparison.csv", "text/csv")
 
-        if (evaluation["R²"] < 0).all():
-            st.warning("All evaluated models have negative R² on this test split. Do not describe the models as accurate or reliable predictors yet. Consider collecting more records, reviewing measurement quality, and using repeated cross-validation before drawing conclusions.")
+    if (evaluation["R²"] < 0).all():
+        st.warning("All evaluated models have negative R² on this test split. Do not describe the models as accurate or reliable predictors yet. Consider collecting more records, reviewing measurement quality, and using repeated cross-validation before drawing conclusions.")
 
-with importance_tab:
-    st.subheader("Random Forest feature importance")
-    if len(X) >= 8 and X.shape[1] > 0:
-        rf_pipe = Pipeline([
-            ("preprocessor", build_preprocessor()),
-            ("model", RandomForestRegressor(n_estimators=300, max_depth=4, min_samples_leaf=2, random_state=42))
-        ])
-        rf_pipe.fit(X, y)
-        feature_names = rf_pipe.named_steps["preprocessor"].get_feature_names_out()
-        importance = pd.DataFrame({
-            "Feature": feature_names,
-            "Importance": rf_pipe.named_steps["model"].feature_importances_
-        }).sort_values("Importance", ascending=False).head(15)
-        st.dataframe(importance.style.format({"Importance":"{:.4f}"}), use_container_width=True)
-        fig, ax = plt.subplots(figsize=(10, 6))
-        sns.barplot(data=importance, x="Importance", y="Feature", ax=ax)
-        ax.set_title("Top 15 Random Forest features")
-        st.pyplot(fig, use_container_width=True)
-        st.caption("Feature importance indicates how much a feature contributed to this fitted Random Forest model. It does not prove that the feature causes changes in rice yield.")
-        st.download_button("⬇️ Download feature importance CSV", importance.to_csv(index=False), "feature_importance.csv", "text/csv")
-    else:
-        st.info("Not enough records or predictors to calculate feature importance.")
+st.divider()
+st.header("3. Feature importance")
+st.subheader("Random Forest feature importance")
+if len(X) >= 8 and X.shape[1] > 0:
+    rf_pipe = Pipeline([
+        ("preprocessor", build_preprocessor()),
+        ("model", RandomForestRegressor(n_estimators=300, max_depth=4, min_samples_leaf=2, random_state=42))
+    ])
+    rf_pipe.fit(X, y)
+    feature_names = rf_pipe.named_steps["preprocessor"].get_feature_names_out()
+    importance = pd.DataFrame({
+        "Feature": feature_names,
+        "Importance": rf_pipe.named_steps["model"].feature_importances_
+    }).sort_values("Importance", ascending=False).head(15)
+    st.dataframe(importance.style.format({"Importance":"{:.4f}"}), use_container_width=True)
+    fig, ax = plt.subplots(figsize=(10, 6))
+    sns.barplot(data=importance, x="Importance", y="Feature", ax=ax)
+    ax.set_title("Top 15 Random Forest features")
+    st.pyplot(fig, use_container_width=True)
+    st.caption("Feature importance indicates how much a feature contributed to this fitted Random Forest model. It does not prove that the feature causes changes in rice yield.")
+    st.download_button("⬇️ Download feature importance CSV", importance.to_csv(index=False), "feature_importance.csv", "text/csv")
+else:
+    st.info("Not enough records or predictors to calculate feature importance.")
 
-with notes_tab:
-    st.subheader("How to interpret this dashboard")
-    st.markdown("""
-    - **Yield definition:** sacks harvested divided by cultivated area. Confirm that the area unit is hectares and that sack weights are comparable across respondents.
-    - **MAE:** average absolute difference between actual and predicted yield, in sacks per hectare.
-    - **RMSE:** prediction error measure that gives larger errors more weight.
-    - **R²:** compares model performance with a simple mean-based baseline. Negative values indicate worse performance than that baseline on the evaluation sample.
-    - **Feature importance:** a model-specific ranking of predictive contribution, not evidence of causation.
-    """)
-    st.warning("Research limitation: 39 valid records is a small sample for machine learning. Treat findings as exploratory, report the sample size, and avoid claiming generalizable predictive accuracy.")
-    st.info("Before final submission, verify the questionnaire wording, units, consent filtering, and all calculated yield values against the approved research methodology.")
+st.divider()
+st.header("4. Research notes")
+st.subheader("How to interpret this dashboard")
+st.markdown("""
+- **Yield definition:** sacks harvested divided by cultivated area. Confirm that the area unit is hectares and that sack weights are comparable across respondents.
+- **MAE:** average absolute difference between actual and predicted yield, in sacks per hectare.
+- **RMSE:** prediction error measure that gives larger errors more weight.
+- **R²:** compares model performance with a simple mean-based baseline. Negative values indicate worse performance than that baseline on the evaluation sample.
+- **Feature importance:** a model-specific ranking of predictive contribution, not evidence of causation.
+""")
+st.warning("Research limitation: 39 valid records is a small sample for machine learning. Treat findings as exploratory, report the sample size, and avoid claiming generalizable predictive accuracy.")
+st.info("Before final submission, verify the questionnaire wording, units, consent filtering, and all calculated yield values against the approved research methodology.")
 
 st.divider()
 st.caption("Rice Yield Analysis Dashboard | Research and exploratory analysis")
