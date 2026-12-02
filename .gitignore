@@ -1,0 +1,1 @@
+__pycache__/\n.ipynb_checkpoints/\n.env\n*.pyc\n# Keep raw respondent data out of Git\ndata/*\n!data/.gitkeep\n# Generated outputs\nresults/*\n!results/.gitkeep\nvisualizations/*\n!visualizations/.gitkeep\n
