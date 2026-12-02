@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
+from pathlib import Path
 
 from sklearn.model_selection import train_test_split, KFold, cross_validate
 from sklearn.compose import ColumnTransformer
@@ -39,34 +40,33 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+# Load the repository dataset automatically. Place the anonymized CSV at
+# the project root with the exact filename: dataset.csv
+DEFAULT_DATASET = Path(__file__).parent / "dataset.csv"
+
 with st.sidebar:
     st.header("📂 Dataset")
-    uploaded = st.file_uploader("Upload survey CSV", type=["csv"])
-    st.caption("Upload the anonymized survey dataset. Do not upload names or other identifying information to a public repository.")
+    st.caption("The dashboard automatically loads dataset.csv from the GitHub repository.")
+    uploaded = st.file_uploader("Optional: replace dataset for this session", type=["csv"])
     st.divider()
     st.header("About this dashboard")
     st.write("This dashboard summarizes survey data and evaluates exploratory regression models.")
-    st.caption("Results depend on the uploaded dataset and selected target definition.")
+    st.caption("Results depend on the dataset and selected target definition.")
 
 def find_col(columns, phrase):
     return next((c for c in columns if phrase.lower() in str(c).lower()), None)
 
-if uploaded is None:
-    st.info("Upload your anonymized survey CSV using the sidebar to display the dashboard.")
-    st.markdown("""
-    **Dashboard modules (single-page layout)**
-    - Dataset overview and data-quality checks
-    - Rice-yield distribution and exploratory charts
-    - Regression model comparison
-    - Random Forest feature importance
-    - Downloadable evaluation tables
-    """)
-    st.stop()
-
 try:
-    df = pd.read_csv(uploaded, encoding="utf-8-sig")
+    if uploaded is not None:
+        df = pd.read_csv(uploaded, encoding="utf-8-sig")
+    elif DEFAULT_DATASET.exists():
+        df = pd.read_csv(DEFAULT_DATASET, encoding="utf-8-sig")
+    else:
+        st.error("The dashboard dataset is missing. Add your anonymized survey CSV to the GitHub repository root and name it dataset.csv.")
+        st.info("Once dataset.csv is committed to GitHub, the dashboard will load automatically—visitors will not need to upload a CSV.")
+        st.stop()
 except Exception as exc:
-    st.error(f"Unable to read CSV: {exc}")
+    st.error(f"Unable to read the dataset: {exc}")
     st.stop()
 
 df.columns = df.columns.astype(str).str.replace("\n", " ", regex=False).str.strip()
